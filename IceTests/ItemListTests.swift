@@ -88,4 +88,21 @@ struct ItemListTests {
 
         #expect(ids == [stats.id, wifi.id])
     }
+
+    @Test func anItemJustSetToShowStaysListedUntilDiscoverySeesIt() {
+        var settings = IceSettings()
+        settings.order = [dropbox.id, stats.id]
+        settings.setHidden(true, for: stats.id)
+
+        #expect(settings.listedItems(discovered: [dropbox]).map(\.id) == [dropbox.id, stats.id])
+
+        settings.setHidden(false, for: stats.id)
+        // No longer hidden and not yet discovered: on its own the row would drop...
+        #expect(settings.listedItems(discovered: [dropbox]).map(\.id) == [dropbox.id])
+        // ...but Settings keeps it listed in place while it waits for discovery.
+        #expect(
+            settings.listedItems(discovered: [dropbox], including: [stats.id]).map(\.id)
+                == [dropbox.id, stats.id]
+        )
+    }
 }

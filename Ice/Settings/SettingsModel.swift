@@ -38,6 +38,13 @@ final class SettingsModel {
     /// The items on screen at the last discovery. Not saved.
     private(set) var discovered: [MenuBarItem] = []
 
+    /// Items just set to Show, kept listed until discovery confirms them on screen. A hidden
+    /// item is absent from MenuBarAgent's tree, so without this its row would vanish from
+    /// Settings for up to the 15 s refresh and then jump back into place.
+    private var pendingShow: Set<String> = []
+
+    @ObservationIgnored private var pendingShowTimeout: Task<Void, Never>?
+
     /// Called when the hidden set or the apps that pause hiding change, so the menu bar follows.
     @ObservationIgnored var onHiddenChange: () -> Void = {}
 
@@ -85,6 +92,7 @@ final class SettingsModel {
         controlCenterIconsHiddenByMacOS: Bool = false
     ) {
         discovered = items
+        pendingShow.subtract(items.map(\.id))
         self.hiddenByMacOS = hiddenByMacOS
         self.controlCenterIconsHiddenByMacOS = controlCenterIconsHiddenByMacOS
         settings.merge(discovered: items)
@@ -133,7 +141,11 @@ final class SettingsModel {
     /// The items Settings lists, in order.
     /// Remembered and paused apps are listed even when not on screen, so each has its Forget.
     var listedItems: [MenuBarItem] {
-        settings.listedItems(discovered: discovered, hiddenByMacOS: macOSHidesItemIDs)
+        settings.listedItems(
+            discovered: discovered,
+            hiddenByMacOS: macOSHidesItemIDs,
+            including: pendingShow
+        )
     }
 
     /// The items macOS hides now, plus the apps Ice remembers for it and the ones hiding is
@@ -156,6 +168,19 @@ final class SettingsModel {
 
     func setHidden(_ isHidden: Bool, for item: MenuBarItem) {
         settings.setHidden(isHidden, for: item.id)
+        if isHidden {
+            pendingShow.remove(item.id)
+        } else {
+            pendingShow.insert(item.id)
+            pendingShowTimeout?.cancel()
+            pendingShowTimeout = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else {
+                    return
+                }
+                self?.pendingShow.removeAll()
+            }
+        }
     }
 
     /// Applies a drag in the Settings list.

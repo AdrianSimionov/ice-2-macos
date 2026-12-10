@@ -76,15 +76,24 @@ extension IceSettings {
     /// app isn't running so they can still be shown again, plus the items macOS hides on its
     /// own (`hiddenByMacOS`, see ``MacOSHiddenApps``). A shown app that quit drops out of the
     /// list but keeps its place in the order for when it returns.
-    func listedItems(discovered: [MenuBarItem], hiddenByMacOS: Set<String> = []) -> [MenuBarItem] {
+    /// - Parameter including: ids to list even though they are neither on screen nor hidden.
+    ///   Settings uses it for an item just set to Show: a hidden item is absent from the tree,
+    ///   so until discovery sees it again its row would otherwise vanish and then jump back.
+    func listedItems(
+        discovered: [MenuBarItem],
+        hiddenByMacOS: Set<String> = [],
+        including: Set<String> = []
+    ) -> [MenuBarItem] {
         let present = Dictionary(discovered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // An app macOS hides may never have been on screen for Ice to order it.
         let unordered = hiddenByMacOS.subtracting(order).sorted()
-        return (order + unordered).compactMap { id in
+        let ids = order + unordered
+        let extra = including.subtracting(Set(ids)).sorted()
+        return (ids + extra).compactMap { id in
             if let item = present[id] {
                 return item
             }
-            guard hidden.contains(id) || hiddenByMacOS.contains(id) else {
+            guard hidden.contains(id) || hiddenByMacOS.contains(id) || including.contains(id) else {
                 return nil
             }
             return MenuBarItem(id: id, name: names[id] ?? "")

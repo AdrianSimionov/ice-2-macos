@@ -84,6 +84,9 @@ final class MenuBarController {
     /// Each running process's build (see ``build(of:)``), by pid.
     @ObservationIgnored private var builds: [pid_t: String] = [:]
     @ObservationIgnored private var recheckTask: Task<Void, Never>?
+    /// One read scheduled after a settings change, so Settings lists a just-shown item without
+    /// waiting for the 15 s timer.
+    @ObservationIgnored private var discoveryRefreshTask: Task<Void, Never>?
     /// Between willSleep and didWake: nothing may take an assertion.
     @ObservationIgnored private var isSuspendedForSleep = false
     /// After ``quit()``: for good.
@@ -109,7 +112,13 @@ final class MenuBarController {
     }
 
     func start() {
-        model.onHiddenChange = { [weak self] in self?.synchronize() }
+        model.onHiddenChange = { [weak self] in
+            guard let self else {
+                return
+            }
+            self.synchronize()
+            self.scheduleDiscoveryRefresh()
+        }
         NSWorkspace.shared.publisher(for: \.runningApplications)
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -137,6 +146,8 @@ final class MenuBarController {
     func sleep() {
         isSuspendedForSleep = true
         cancelRecheck()
+        discoveryRefreshTask?.cancel()
+        discoveryRefreshTask = nil
         restore()
     }
 
@@ -157,6 +168,8 @@ final class MenuBarController {
         isStopped = true
         cancellables.removeAll()
         cancelRecheck()
+        discoveryRefreshTask?.cancel()
+        discoveryRefreshTask = nil
         restore()
     }
 
@@ -301,6 +314,26 @@ final class MenuBarController {
             revealing: revealing,
             pausingFor: pausing
         ))
+    }
+
+    /// Re-reads the tree once a settings change has settled, so Settings lists a just-shown item
+    /// without waiting for the 15 s timer. Skipped for changes made by a read in flight, which
+    /// would only schedule another read.
+    private func scheduleDiscoveryRefresh() {
+        guard !isRefreshing, !isHalted else {
+            return
+        }
+        discoveryRefreshTask?.cancel()
+        discoveryRefreshTask = Task { [weak self] in
+            guard let self else {
+                return
+            }
+            try? await Task.sleep(for: self.client.settleTime)
+            guard !Task.isCancelled, !self.isHalted else {
+                return
+            }
+            await self.refresh()
+        }
     }
 
     /// Forgets that macOS drops `item`'s icon (Forget in Settings): hiding resumes, and the
