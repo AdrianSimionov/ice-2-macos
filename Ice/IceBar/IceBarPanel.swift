@@ -128,14 +128,14 @@ struct IceBarView: View {
 
     /// The Ice Bar's size factor: 1.5 when "Larger Ice Bar" is on, otherwise 1.
     static func scale(for model: SettingsModel) -> CGFloat {
-        model.largeIceBar ? 1.5 : 1
+        CGFloat(model.largeIceBarScale)
     }
 
     private var scale: CGFloat { Self.scale(for: model) }
 
     var body: some View {
         let iconSize = 20 * scale
-        let isLarge = model.largeIceBar
+        let isLarge = scale > 1
         let itemWidth: CGFloat = isLarge ? iconSize + 8 : 32
         let itemHeight: CGFloat = isLarge ? iconSize + 4 : 28
         HStack(spacing: 2) {

@@ -23,6 +23,15 @@ private struct GeneralPaneView: View {
     @Bindable var model: SettingsModel
     let menuBar: MenuBarController
 
+    private var iceBarScaleText: String {
+        guard model.largeIceBarScale > 1 else {
+            return L("app.general.largeIceBarOff")
+        }
+        let formatted = String(format: "%.1f", model.largeIceBarScale)
+        let trimmed = formatted.hasSuffix(".0") ? String(formatted.dropLast(2)) : formatted
+        return "\(trimmed)x"
+    }
+
     var body: some View {
         DragonForm {
             DragonSection {
@@ -51,7 +60,13 @@ private struct GeneralPaneView: View {
             DragonSection {
                 Text(L("app.iceBar.title"))
             } content: {
-                Toggle(L("app.general.largeIceBar"), isOn: $model.largeIceBar)
+                HStack(spacing: 8) {
+                    Text(L("app.general.largeIceBarScale"))
+                    Slider(value: $model.largeIceBarScale, in: 1...2, step: 0.1)
+                    Text(iceBarScaleText)
+                        .monospacedDigit()
+                        .frame(width: 44, alignment: .trailing)
+                }
             } footer: {
                 Text(L("app.general.largeIceBarHint"))
             }

@@ -196,9 +196,12 @@ final class SettingsModel {
         set { settings.showInMenuBar = newValue }
     }
 
-    var largeIceBar: Bool {
-        get { settings.largeIceBar }
-        set { settings.largeIceBar = newValue }
+    var largeIceBarScale: Double {
+        get { settings.largeIceBarScale }
+        set {
+            let clamped = min(max(newValue, 1), 2)
+            settings.largeIceBarScale = (clamped * 10).rounded() / 10
+        }
     }
 
     var launchAtLogin: Bool {
